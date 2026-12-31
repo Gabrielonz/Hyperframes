@@ -44,6 +44,7 @@ export interface DockerRenderOptions {
   fps: Fps;
   quality: "draft" | "standard" | "high";
   format: "mp4" | "webm" | "mov" | "png-sequence" | "gif" | "hls";
+  opaque?: boolean;
   gifLoop?: number;
   hlsSegmentSeconds?: number;
   workers?: number;
@@ -167,6 +168,7 @@ export function buildDockerRunArgs(input: DockerRunArgsInput): string[] {
     options.quality,
     "--format",
     options.format,
+    ...(options.opaque ? ["--opaque"] : []),
     ...(options.gifLoop != null ? ["--gif-loop", String(options.gifLoop)] : []),
     ...(options.hlsSegmentSeconds != null
       ? ["--hls-segment-seconds", String(options.hlsSegmentSeconds)]

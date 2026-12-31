@@ -220,6 +220,7 @@ export function renderOptionsFromPlan(
     hfEnvOverrides: plan.hfEnvOverrides,
     catalogUsage: plan.catalogUsage,
     format: plan.format,
+    opaque: plan.opaque,
     gifLoop: plan.gifLoop,
     gifFpsCapped: plan.gifFpsCapped,
     hlsSegmentSeconds: plan.hlsSegmentSeconds,
@@ -432,7 +433,8 @@ async function runResolutionPreflight(
   try {
     issue = await checkResolution(readFileSync(plan.renderTarget, "utf8"), plan.outputResolution, {
       alphaRequested:
-        plan.format === "webm" || plan.format === "mov" || plan.format === "png-sequence",
+        !plan.opaque &&
+        (plan.format === "webm" || plan.format === "mov" || plan.format === "png-sequence"),
       hdrRequested: plan.hdrMode === "force-hdr",
       aspectAgnostic: plan.outputResolutionAspectAgnostic,
     });
@@ -459,6 +461,7 @@ export function batchRowRenderOptions(
     hfEnvOverrides: plan.hfEnvOverrides,
     catalogUsage: plan.catalogUsage,
     format: plan.format,
+    opaque: plan.opaque,
     gifLoop: plan.gifLoop,
     gifFpsCapped: plan.gifFpsCapped,
     hlsSegmentSeconds: plan.hlsSegmentSeconds,
