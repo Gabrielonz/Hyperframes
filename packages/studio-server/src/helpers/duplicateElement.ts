@@ -31,7 +31,7 @@ export function duplicateElementInHtml(
     ? numericAttribute(element, "data-duration")
     : fallbackDuration;
   const scoped = scopedTimedElements(document, element);
-  const { resolve, byId } = createScopeTimingResolver(scoped);
+  const { resolve, byId } = createScopeTimingResolver(scoped, element, duration ?? 0);
   const elementTiming = resolve(element);
   const start = elementTiming.start;
   const track = elementTiming.trackIndex;
@@ -62,7 +62,11 @@ function scopedTimedElements(document: Document, element: Element): Element[] {
   );
 }
 
-function createScopeTimingResolver(elements: readonly Element[]): {
+function createScopeTimingResolver(
+  elements: readonly Element[],
+  duplicated: Element,
+  playedDuration: number,
+): {
   resolve: (el: Element) => ClipTiming;
   byId: ReadonlyMap<string, Element>;
 } {
@@ -86,7 +90,8 @@ function createScopeTimingResolver(elements: readonly Element[]): {
           const target = byId.get(refId);
           if (!target) return null;
           const targetTiming = resolve(target);
-          return targetTiming.end ?? targetTiming.start;
+          if (targetTiming.end !== null || targetTiming.start === null) return targetTiming.end;
+          return targetTiming.start + (target === duplicated ? playedDuration : 0);
         },
       });
       cache.set(el, timing);

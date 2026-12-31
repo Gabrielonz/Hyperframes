@@ -24,6 +24,17 @@ describe("duplicateElementInHtml", () => {
     expect(document.getElementById("clip-copy")?.hasAttribute("data-duration")).toBe(false);
   });
 
+  it("ripples a clip that starts at the end of a natural-duration video", () => {
+    const source = `<div data-composition-id="main">
+<video id="a" data-start="0" data-track-index="1"></video>
+<video id="b" data-start="a" data-duration="2" data-track-index="1"></video>
+</div>`;
+    const { html } = duplicateElementInHtml(source, { id: "a" }, "copy", 5, 5);
+    const { document } = parseSourceDocument(html);
+    expect(document.getElementById("copy")?.getAttribute("data-start")).toBe("5");
+    expect(document.getElementById("b")?.getAttribute("data-start")).toBe("a + 5");
+  });
+
   it.each([undefined, 7])("keeps an authored duration with fallback %s", (fallback) => {
     const source = `<div>
       <div id="clip" data-start="1" data-duration="2" data-track-index="0"></div>
