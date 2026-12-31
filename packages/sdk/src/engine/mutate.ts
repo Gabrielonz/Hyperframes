@@ -69,7 +69,11 @@ import {
 import { upsertCssRule } from "./cssWriter.js";
 import { hfIdsOf, mintHfId, EXCLUDED_TAGS, isNonContentElement } from "@hyperframes/core/hf-ids";
 import { EDIT_BASE_X_ATTR, EDIT_BASE_Y_ATTR } from "@hyperframes/core/runtime/position-edits";
-import { readClipTiming, writeClipTiming } from "@hyperframes/core/composition-contract";
+import {
+  readClipTiming,
+  writeClipTiming,
+  type ClipTiming,
+} from "@hyperframes/core/composition-contract";
 import {
   extractGsapLabels,
   locateTween,
@@ -329,16 +333,25 @@ function applySetTiming(
   const timing = { start: op.start, duration: op.duration, trackIndex: op.trackIndex };
   if (op.linked === false) {
     const unlink = idsToUnlink(parsed.document, ids);
-    const own = handleSetTiming(parsed, ids, timing);
+    const own = handleSetTiming(parsed, ids, timing, clipTimingsNow(parsed, ids));
     return concatResults(own, handleSetAttribute(parsed, unlink, MEDIA_LINK_ATTR, null));
   }
   const plan = planLinkedTiming(parsed, ids, timing);
   if (plan.refusal) throw new Error(plan.refusal);
-  let result = handleSetTiming(parsed, ids, timing);
+  const timingBefore = clipTimingsNow(parsed, [...ids, ...plan.partners.map(({ id }) => id)]);
+  let result = handleSetTiming(parsed, ids, timing, timingBefore);
   for (const partner of plan.partners) {
-    result = concatResults(result, handleSetTiming(parsed, [partner.id], partner.timing));
+    const step = handleSetTiming(parsed, [partner.id], partner.timing, timingBefore);
+    result = concatResults(result, step);
   }
   return result;
+}
+
+/** Read before the first write: a clip that starts at another's end reads a new time once that one has moved. */
+function clipTimingsNow(parsed: ParsedDocument, ids: HfId[]): Map<Element, ClipTiming> {
+  const resolveTiming = createClipTimingResolver(parsed.document);
+  const clips = ids.flatMap((id) => resolveEditable(parsed.document, id) ?? []);
+  return new Map(clips.map((el) => [el, resolveTiming(el)]));
 }
 
 type PartnerEdit = { id: HfId; timing: { start?: number; duration?: number } };
@@ -663,13 +676,14 @@ const tweenRoot = (parsed: ParsedDocument, { slot }: ScriptEdit) =>
 /** The animations a move would leave at their old time, moved in the steps `applySetTiming` takes. */
 function leftBehindBy(parsed: ParsedDocument, steps: PartnerEdit[][]): string[] {
   const scripts = scriptEdits(parsed);
+  const resolveTiming = createClipTimingResolver(parsed.document);
   const all = new Map<ScriptEdit, ClipTweenRetime[]>();
   for (const step of steps) {
     const retimes = new Map<ScriptEdit, ClipTweenRetime[]>();
     for (const { id, timing } of step) {
       const el = resolveEditable(parsed.document, id);
       const edit = el && scripts.of(el);
-      const retime = edit && clipRetime(clipSelectors(el, id), readClipTiming(el), timing);
+      const retime = edit && clipRetime(clipSelectors(el, id), resolveTiming(el), timing);
       if (retime) retimes.set(edit, [...(retimes.get(edit) ?? []), retime]);
     }
     for (const [edit, list] of retimes) {
@@ -700,6 +714,7 @@ function handleSetTiming(
   parsed: ParsedDocument,
   ids: HfId[],
   timing: { start?: number; duration?: number; trackIndex?: number },
+  timingBefore: Map<Element, ClipTiming>,
 ): MutationResult {
   const result: MutationResult = { forward: [], inverse: [] };
 
@@ -718,7 +733,7 @@ function handleSetTiming(
       trackIndex: el.getAttribute("data-track-index"),
       layer: el.getAttribute("data-layer"),
     };
-    const oldTiming = readClipTiming(el);
+    const oldTiming = timingBefore.get(el) ?? readClipTiming(el);
 
     writeClipTiming(el, timing);
     const afterAttributes = {

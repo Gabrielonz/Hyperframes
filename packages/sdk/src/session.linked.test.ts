@@ -278,6 +278,27 @@ describe("setTiming on linked clips", () => {
       expect(grabbedComp.serialize()).toBe(before);
     });
 
+    it.each([
+      ["the partner", "3", "intro"],
+      ["the dragged clip", "intro", "3"],
+    ])("moves each clip's animation with it when %s starts at another's end", async (_, v, a) => {
+      const comp = await openComposition(`<div data-hf-id="root" data-composition-id="main">
+        <div data-hf-id="intro" data-start="0" data-duration="3"></div>
+        <video data-hf-id="v" id="v" data-link="av" data-start="${v}" data-duration="4"></video>
+        <audio data-hf-id="a" id="a" data-link="av" data-start="${a}" data-duration="4"></audio>
+        <script>const tl = gsap.timeline({ paused: true });
+tl.from("#v", { opacity: 0, duration: 1 }, 3);
+tl.from("#a", { x: 1, duration: 1 }, 3);
+window.__timelines = { main: tl };</script></div>`);
+      const script = comp.serialize();
+      comp.setTiming("v", { start: 5 });
+      const moved = comp.serialize();
+      expect(moved).toContain(`tl.from("#v", { opacity: 0, duration: 1 }, 5)`);
+      expect(moved).toContain(`tl.from("#a", { x: 1, duration: 1 }, 5)`);
+      comp.undo();
+      expect(comp.serialize()).toBe(script);
+    });
+
     it("resolves duplicate HTML id references inside the clip's own composition scope", async () => {
       const scopedDoc = (childDur: number, parentDur: number) => `
 <div data-hf-id="hf-stage" data-hf-root style="width:1280px;height:720px" data-duration="12">
